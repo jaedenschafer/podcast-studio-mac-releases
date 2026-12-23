@@ -1,0 +1,79 @@
+name: Publish
+# The signed apps arrive on the branch "incoming", in pieces. No key or certificate is used here.
+on:
+  push:
+    branches: [incoming]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.open.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - id: open
+        run: |
+          for arch in arm64 x64; do cat incoming/$arch.zip.* > $arch.zip; done
+          shasum -a 256 -c incoming/sums
+          for arch in arm64 x64; do mkdir -p app/$arch && ditto -x -k $arch.zip app/$arch; done
+          a=$(plutil -extract CFBundleShortVersionString raw "app/arm64/Podcast Studio.app/Contents/Info.plist")
+          b=$(plutil -extract CFBundleShortVersionString raw "app/x64/Podcast Studio.app/Contents/Info.plist")
+          test "$a" = "$b" && echo "version=$a" >> "$GITHUB_OUTPUT"
+      - run: installer/check-app.sh "app/arm64/Podcast Studio.app"
+      - name: Make the installers
+        run: |
+          for arch in arm64 x64; do
+            npx -y electron-builder@26.18.0 --prepackaged "app/$arch/Podcast Studio.app" --mac dmg zip --$arch --publish never \
+              -c.extraMetadata.version=${{ steps.open.outputs.version }} -c.directories.output=out/$arch
+          done
+          mkdir ship && mv out/*/*.zip out/*/*.zip.blockmap ship/
+          mv out/arm64/*.dmg ship/Podcast-Studio-Apple-silicon.dmg && mv out/x64/*.dmg ship/Podcast-Studio-Intel.dmg
+          node installer/update-file.mjs ship ${{ steps.open.outputs.version }}
+          ls -la ship && cat ship/latest-mac.yml
+      - name: The app inside each download is still whole
+        run: |
+          for dmg in ship/*.dmg; do
+            hdiutil attach -nobrowse -readonly -mountpoint /tmp/dmg "$dmg" > /dev/null; ls -la /tmp/dmg
+            codesign --verify --deep --strict "/tmp/dmg/Podcast Studio.app" && spctl --assess --type execute --verbose=2 "/tmp/dmg/Podcast Studio.app"
+            hdiutil detach /tmp/dmg > /dev/null
+          done
+          for zip in ship/*.zip; do rm -rf /tmp/z && mkdir /tmp/z && ditto -x -k "$zip" /tmp/z && spctl --assess --type execute --verbose=2 "/tmp/z/Podcast Studio.app"; done
+      - uses: actions/upload-artifact@v4
+        with: {name: ship, path: ship, retention-days: 3, compression-level: 0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: screen-apple-silicon, path: /tmp/screen.png, retention-days: 3, if-no-files-found: ignore}
+  intel:
+    needs: package
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: installer}
+      - uses: actions/download-artifact@v4
+        with: {name: ship, path: ship}
+      - run: mkdir app && ditto -x -k ship/*-x64.zip app && installer/check-app.sh "app/Podcast Studio.app"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: screen-intel, path: /tmp/screen.png, retention-days: 3, if-no-files-found: ignore}
+  publish:
+    needs: [package, intel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.package.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: ship, path: ship}
+      - run: |
+          gh release create "v$VERSION" ship/* --target main --title "Podcast Studio $VERSION" --latest \
+            --notes "Needs macOS 13 or later. Installed copies update themselves."
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/incoming"

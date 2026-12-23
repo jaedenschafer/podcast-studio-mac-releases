@@ -1,0 +1,25 @@
+{
+ "name": "podcast-studio-mac",
+ "productName": "Podcast Studio",
+ "version": "0.0.0",
+ "private": true,
+ "description": "Packs the signed Podcast Studio app into its installers",
+ "author": "Podcast Studio",
+ "build": {
+  "appId": "com.podcaststudio.mac",
+  "productName": "Podcast Studio",
+  "electronVersion": "45.8.2",
+  "npmRebuild": false,
+  "mac": {"icon": "installer/icon.icns", "identity": null, "artifactName": "Podcast-Studio-${version}-${arch}.${ext}"},
+  "dmg": {
+   "title": "Podcast Studio",
+   "background": "installer/dmg-background.png",
+   "icon": "installer/icon.icns",
+   "iconSize": 128,
+   "iconTextSize": 13,
+   "window": {"width": 660, "height": 420},
+   "contents": [{"x": 180, "y": 212, "type": "file"}, {"x": 480, "y": 212, "type": "link", "path": "/Applications"}]
+  },
+  "publish": null
+ }
+}
