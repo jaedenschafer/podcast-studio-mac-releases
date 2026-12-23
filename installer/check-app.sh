@@ -14,6 +14,6 @@ xattr -r -d com.apple.quarantine "$app"
 sleep 20
 if ! kill -0 $pid 2>/dev/null; then echo "It closed by itself:"; tail -30 /tmp/run.log; exit 1; fi
 echo "running, with $(pgrep -f "$(basename "$app")/Contents/Frameworks" | wc -l | tr -d ' ') helpers"
-pgrep -f "Helper (Renderer)" > /dev/null
+pgrep -f "Helper \(Renderer\)" > /dev/null
 screencapture -x /tmp/screen.png || true
 kill $pid; sleep 3
