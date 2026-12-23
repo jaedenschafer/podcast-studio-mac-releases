@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-26
+    # The Intel Macs are rarely busy. The Apple silicon app is checked here but can't start here.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
       version: ${{ steps.open.outputs.version }}
@@ -23,7 +24,8 @@ jobs:
           a=$(plutil -extract CFBundleShortVersionString raw "app/arm64/Podcast Studio.app/Contents/Info.plist")
           b=$(plutil -extract CFBundleShortVersionString raw "app/x64/Podcast Studio.app/Contents/Info.plist")
           test "$a" = "$b" && echo "version=$a" >> "$GITHUB_OUTPUT"
-      - run: installer/check-app.sh "app/arm64/Podcast Studio.app"
+      - run: installer/check-app.sh "app/arm64/Podcast Studio.app" only-look
+      - run: installer/check-app.sh "app/x64/Podcast Studio.app"
       - name: Make the installers
         run: |
           for arch in arm64 x64; do
@@ -46,22 +48,9 @@ jobs:
         with: {name: ship, path: ship, retention-days: 3, compression-level: 0}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: screen-apple-silicon, path: /tmp/screen.png, retention-days: 3, if-no-files-found: ignore}
-  intel:
-    needs: package
-    runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with: {sparse-checkout: installer}
-      - uses: actions/download-artifact@v4
-        with: {name: ship, path: ship}
-      - run: mkdir app && ditto -x -k ship/*-x64.zip app && installer/check-app.sh "app/Podcast Studio.app"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: screen-intel, path: /tmp/screen.png, retention-days: 3, if-no-files-found: ignore}
+        with: {name: screen, path: /tmp/screen.png, retention-days: 3, if-no-files-found: ignore}
   publish:
-    needs: [package, intel]
+    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

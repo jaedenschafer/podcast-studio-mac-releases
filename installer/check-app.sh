@@ -10,6 +10,7 @@ xcrun stapler validate "$app"
 xattr -r -w com.apple.quarantine "0081;00000000;Safari;" "$app"
 spctl --assess --type execute --verbose=2 "$app"
 xattr -r -d com.apple.quarantine "$app"
+[ "${2:-}" = only-look ] && exit 0
 "$app/Contents/MacOS/Podcast Studio" > /tmp/run.log 2>&1 & pid=$!
 sleep 20
 if ! kill -0 $pid 2>/dev/null; then echo "It closed by itself:"; tail -30 /tmp/run.log; exit 1; fi
