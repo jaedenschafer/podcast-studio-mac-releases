@@ -21,6 +21,7 @@ jobs:
           for arch in arm64 x64; do cat incoming/$arch.zip.* > $arch.zip; done
           shasum -a 256 -c incoming/sums
           for arch in arm64 x64; do mkdir -p app/$arch && ditto -x -k $arch.zip app/$arch; done
+          find app -exec touch -h {} +
           a=$(plutil -extract CFBundleShortVersionString raw "app/arm64/Podcast Studio.app/Contents/Info.plist")
           b=$(plutil -extract CFBundleShortVersionString raw "app/x64/Podcast Studio.app/Contents/Info.plist")
           test "$a" = "$b" && echo "version=$a" >> "$GITHUB_OUTPUT"
@@ -63,6 +64,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: ship, path: ship}
       - run: |
-          gh release create "v$VERSION" ship/* --target main --title "Podcast Studio $VERSION" --latest \
-            --notes "Needs macOS 13 or later. Installed copies update themselves."
-          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/incoming"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then gh release upload "v$VERSION" ship/* --clobber
+          else gh release create "v$VERSION" ship/* --target main --title "Podcast Studio $VERSION" --latest \
+            --notes "Needs macOS 13 or later. Installed copies update themselves."; fi
+          for branch in incoming packed; do gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" || true; done
